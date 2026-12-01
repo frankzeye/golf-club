@@ -106,6 +106,7 @@ export default function SurveyDetailPage() {
   const [extendHours, setExtendHours] = useState("0");
   const [isSavingEndsAt, setIsSavingEndsAt] = useState(false);
   const [showSavedAck, setShowSavedAck] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   const savedRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -116,6 +117,13 @@ export default function SurveyDetailPage() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    setNow(new Date());
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, [isAdmin]);
 
   const loadSurvey = useCallback(() => {
     if (!slugParam) return;
@@ -477,8 +485,11 @@ export default function SurveyDetailPage() {
 
             <form onSubmit={handleSaveEndsAt} className="mt-4 flex flex-wrap items-end gap-3 border-t border-stone-200/80 pt-4">
               <div className="min-w-[220px] flex-1">
-                <label className="block text-xs font-medium text-stone-600">
-                  Or set a specific end date & time
+                <label className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs font-medium text-stone-600">
+                  <span>Or set a specific end date & time</span>
+                  <span className="font-normal text-stone-500">
+                    Now: {formatSurveyDeadline(now)}
+                  </span>
                 </label>
                 <input
                   type="datetime-local"
