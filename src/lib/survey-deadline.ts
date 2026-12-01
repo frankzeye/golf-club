@@ -49,14 +49,47 @@ export function toDatetimeLocalValue(iso: string | Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/**
+ * Parse `<input type="datetime-local" />` values (YYYY-MM-DDTHH:mm) as wall-clock
+ * time in the *current* environment's timezone, or an ISO string with offset/Z.
+ *
+ * Prefer converting datetime-local → ISO in the browser before sending to the API,
+ * so the server (often UTC) does not misread a timezone-less string.
+ */
 export function parseDatetimeLocalValue(value: string): Date | { error: string } {
   const trimmed = value.trim();
   if (!trimmed) {
     return { error: "End date is required" };
   }
+
+  const localMatch = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
+    trimmed
+  );
+  if (localMatch) {
+    const d = new Date(
+      Number(localMatch[1]),
+      Number(localMatch[2]) - 1,
+      Number(localMatch[3]),
+      Number(localMatch[4]),
+      Number(localMatch[5]),
+      Number(localMatch[6] ?? 0)
+    );
+    if (Number.isNaN(d.getTime())) {
+      return { error: "Invalid end date" };
+    }
+    return d;
+  }
+
   const d = new Date(trimmed);
   if (Number.isNaN(d.getTime())) {
     return { error: "Invalid end date" };
   }
   return d;
+}
+
+/** Convert a datetime-local value to an absolute ISO string (call in the browser). */
+export function datetimeLocalToIso(value: string): string | { error: string } {
+  const parsed = parseDatetimeLocalValue(value);
+  if ("error" in parsed) return parsed;
+  return parsed.toISOString();
 }

@@ -9,6 +9,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { AvatarWithSash } from "@/components/AvatarWithSash";
 import { memberProfileHref } from "@/lib/member-slug";
 import {
+  datetimeLocalToIso,
   formatSurveyDeadline,
   toDatetimeLocalValue,
 } from "@/lib/survey-deadline";
@@ -303,7 +304,13 @@ export default function SurveyDetailPage() {
   const handleSaveEndsAt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editEndsAt) return;
-    await patchSurveyEndsAt({ endsAt: editEndsAt });
+    // Convert in the browser so timezone-less datetime-local isn't read as UTC on the server.
+    const iso = datetimeLocalToIso(editEndsAt);
+    if (typeof iso !== "string") {
+      setError(iso.error);
+      return;
+    }
+    await patchSurveyEndsAt({ endsAt: iso });
   };
 
   const handleExtendFromNow = async (e: React.FormEvent) => {
