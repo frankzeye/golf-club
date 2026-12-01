@@ -102,6 +102,8 @@ export default function SurveyDetailPage() {
   const [removingOptionId, setRemovingOptionId] = useState<string | null>(null);
   const [isDeletingSurvey, setIsDeletingSurvey] = useState(false);
   const [editEndsAt, setEditEndsAt] = useState("");
+  const [extendDays, setExtendDays] = useState("1");
+  const [extendHours, setExtendHours] = useState("0");
   const [isSavingEndsAt, setIsSavingEndsAt] = useState(false);
   const [showSavedAck, setShowSavedAck] = useState(false);
   const savedRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -266,9 +268,8 @@ export default function SurveyDetailPage() {
     }
   };
 
-  const handleSaveEndsAt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!survey || !slugParam || !editEndsAt) return;
+  const patchSurveyEndsAt = async (body: Record<string, unknown>) => {
+    if (!survey || !slugParam) return;
     setIsSavingEndsAt(true);
     setError("");
     try {
@@ -276,7 +277,7 @@ export default function SurveyDetailPage() {
       const res = await fetch(`/api/surveys/${pathSeg}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ endsAt: editEndsAt }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -289,6 +290,20 @@ export default function SurveyDetailPage() {
     } finally {
       setIsSavingEndsAt(false);
     }
+  };
+
+  const handleSaveEndsAt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editEndsAt) return;
+    await patchSurveyEndsAt({ endsAt: editEndsAt });
+  };
+
+  const handleExtendFromNow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await patchSurveyEndsAt({
+      durationDays: parseInt(extendDays, 10) || 0,
+      durationHours: parseInt(extendHours, 10) || 0,
+    });
   };
 
   const handleDeleteSurvey = async () => {
@@ -408,14 +423,63 @@ export default function SurveyDetailPage() {
         {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
 
         {isAdmin && (
-          <section className="mt-6 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
-            <h2 className="text-sm font-semibold text-stone-900">Survey deadline</h2>
-            <p className="mt-1 text-xs text-stone-500">
-              Members cannot submit or change answers after this date and time.
+          <section
+            className={`mt-6 rounded-xl border p-6 shadow-sm ${
+              isClosed
+                ? "border-amber-200 bg-amber-50"
+                : "border-stone-200 bg-white"
+            }`}
+          >
+            <h2 className="text-sm font-semibold text-stone-900">
+              {isClosed ? "Extend / reopen survey" : "Survey deadline"}
+            </h2>
+            <p className="mt-1 text-xs text-stone-600">
+              {isClosed
+                ? "This survey has ended. Set a new end date in the future, or extend it from now, to reopen voting."
+                : "Members cannot submit or change answers after this date and time."}
             </p>
-            <form onSubmit={handleSaveEndsAt} className="mt-4 flex flex-wrap items-end gap-3">
+
+            <form onSubmit={handleExtendFromNow} className="mt-4 flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block text-xs font-medium text-stone-600">Days</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={extendDays}
+                  onChange={(e) => setExtendDays(e.target.value)}
+                  className="mt-1 w-20 rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-600">Hours</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={extendHours}
+                  onChange={(e) => setExtendHours(e.target.value)}
+                  className="mt-1 w-20 rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingEndsAt}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {isSavingEndsAt
+                  ? "Saving…"
+                  : isClosed
+                    ? "Extend from now & reopen"
+                    : "Extend from now"}
+              </button>
+            </form>
+
+            <form onSubmit={handleSaveEndsAt} className="mt-4 flex flex-wrap items-end gap-3 border-t border-stone-200/80 pt-4">
               <div className="min-w-[220px] flex-1">
-                <label className="block text-xs font-medium text-stone-600">End date & time</label>
+                <label className="block text-xs font-medium text-stone-600">
+                  Or set a specific end date & time
+                </label>
                 <input
                   type="datetime-local"
                   value={editEndsAt}
@@ -427,9 +491,13 @@ export default function SurveyDetailPage() {
               <button
                 type="submit"
                 disabled={isSavingEndsAt || !editEndsAt}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
               >
-                {isSavingEndsAt ? "Saving…" : "Save end date"}
+                {isSavingEndsAt
+                  ? "Saving…"
+                  : isClosed
+                    ? "Set new end date & reopen"
+                    : "Save end date"}
               </button>
             </form>
           </section>

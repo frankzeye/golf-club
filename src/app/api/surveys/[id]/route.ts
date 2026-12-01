@@ -169,6 +169,13 @@ export async function PATCH(
     );
   }
 
+  if (isSurveyClosed(endsAt)) {
+    return NextResponse.json(
+      { error: "Choose an end date and time in the future to keep the survey open." },
+      { status: 400 }
+    );
+  }
+
   try {
     const updated = await prisma.survey.update({
       where: { id: survey.id },
