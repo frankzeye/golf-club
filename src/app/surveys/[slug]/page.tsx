@@ -21,6 +21,11 @@ interface SurveyResponder {
   imageUrl: string | null;
 }
 
+interface ClubMember {
+  id: string;
+  fullName: string;
+}
+
 interface SurveyOption {
   id: string;
   date: string | null;
@@ -108,6 +113,10 @@ export default function SurveyDetailPage() {
   const [isSavingEndsAt, setIsSavingEndsAt] = useState(false);
   const [showSavedAck, setShowSavedAck] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const [clubMembers, setClubMembers] = useState<ClubMember[]>([]);
+  const [addUserByOptionId, setAddUserByOptionId] = useState<Record<string, string>>({});
+  const [addSearchByOptionId, setAddSearchByOptionId] = useState<Record<string, string>>({});
+  const [voteBusyKey, setVoteBusyKey] = useState<string | null>(null);
   const savedRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -124,6 +133,22 @@ export default function SurveyDetailPage() {
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetch("/api/members")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: ClubMember[]) => {
+        if (!Array.isArray(data)) return;
+        setClubMembers(
+          data.map((m) => ({
+            id: m.id,
+            fullName: m.fullName || "—",
+          }))
+        );
+      })
+      .catch(() => setClubMembers([]));
   }, [isAdmin]);
 
   const loadSurvey = useCallback(() => {
@@ -319,6 +344,39 @@ export default function SurveyDetailPage() {
       durationDays: parseInt(extendDays, 10) || 0,
       durationHours: parseInt(extendHours, 10) || 0,
     });
+  };
+
+  const adminVote = async (
+    action: "add" | "remove",
+    userId: string,
+    optionId: string
+  ) => {
+    if (!slugParam) return;
+    const busyKey = `${action}:${optionId}:${userId}`;
+    setVoteBusyKey(busyKey);
+    setError("");
+    try {
+      const pathSeg = encodeURIComponent(slugParam);
+      const res = await fetch(`/api/surveys/${pathSeg}/selections/admin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, userId, optionId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Failed to update vote");
+        return;
+      }
+      if (action === "add") {
+        setAddUserByOptionId((prev) => ({ ...prev, [optionId]: "" }));
+        setAddSearchByOptionId((prev) => ({ ...prev, [optionId]: "" }));
+      }
+      loadSurvey();
+    } catch {
+      setError("Failed to update vote");
+    } finally {
+      setVoteBusyKey(null);
+    }
   };
 
   const handleDeleteSurvey = async () => {
@@ -743,17 +801,36 @@ export default function SurveyDetailPage() {
                 {uniqueResponders} member{uniqueResponders === 1 ? "" : "s"} with at least one
                 answer · {totalSelections} total selection{totalSelections === 1 ? "" : "s"}
               </span>
+              {isAdmin && (
+                <span className="mt-1 block text-stone-500">
+                  Admins can remove votes with × or add a member to any option
+                  {singleSelect ? " (single-choice: adding moves their existing vote)" : ""}.
+                </span>
+              )}
             </p>
-            {totalSelections === 0 ? (
+            {totalSelections === 0 && !isAdmin ? (
               <p className="mt-6 text-sm text-stone-500">No responses yet.</p>
             ) : (
-              <div className="mt-6 space-y-3" role="img" aria-label="Survey responses by option">
+              <div className="mt-6 space-y-4" role="img" aria-label="Survey responses by option">
+                {totalSelections === 0 && isAdmin && (
+                  <p className="text-sm text-stone-500">
+                    No responses yet — add members to an option below.
+                  </p>
+                )}
                 {survey.options.map((o) => {
                   const count = o.responseCount ?? 0;
                   const pct = Math.round((count / responseMax) * 100);
+                  const responderIds = new Set((o.responders ?? []).map((r) => r.id));
+                  const addSearch = (addSearchByOptionId[o.id] ?? "").trim().toLowerCase();
+                  const addCandidates = clubMembers.filter((m) => {
+                    if (responderIds.has(m.id)) return false;
+                    if (!addSearch) return true;
+                    return m.fullName.toLowerCase().includes(addSearch);
+                  });
+                  const selectedAddUserId = addUserByOptionId[o.id] ?? "";
                   return (
-                    <div key={o.id} className="grid gap-1.5 sm:grid-cols-[minmax(0,7.5rem)_1fr] sm:items-center">
-                      <span className="flex items-center gap-2 text-xs font-medium text-stone-600 sm:justify-end sm:text-right">
+                    <div key={o.id} className="grid gap-1.5 sm:grid-cols-[minmax(0,7.5rem)_1fr] sm:items-start">
+                      <span className="flex items-center gap-2 pt-1.5 text-xs font-medium text-stone-600 sm:justify-end sm:text-right">
                         {o.imageUrl && (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img
@@ -776,24 +853,109 @@ export default function SurveyDetailPage() {
                             {count}
                           </span>
                         </div>
-                        {isAdmin && (o.responders?.length ?? 0) > 0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            {o.responders!.map((r) => (
-                              <Link
-                                key={r.id}
-                                href={memberProfileHref(r)}
-                                className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 py-0.5 pl-0.5 pr-2 text-xs font-medium text-stone-700 transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
-                              >
-                                <AvatarWithSash
-                                  imageUrl={r.imageUrl}
-                                  alt={r.fullName}
-                                  size="sm"
-                                  fallback={r.fullName[0]?.toUpperCase() ?? "?"}
+                        {isAdmin && (
+                          <>
+                            {(o.responders?.length ?? 0) > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {o.responders!.map((r) => {
+                                  const removeKey = `remove:${o.id}:${r.id}`;
+                                  const removing = voteBusyKey === removeKey;
+                                  return (
+                                    <span
+                                      key={r.id}
+                                      className="inline-flex items-center gap-0.5 rounded-full border border-stone-200 bg-stone-50 py-0.5 pl-0.5 pr-1 text-xs font-medium text-stone-700"
+                                    >
+                                      <Link
+                                        href={memberProfileHref(r)}
+                                        className="flex items-center gap-1.5 rounded-full py-0 pr-1.5 transition-colors hover:text-emerald-700"
+                                      >
+                                        <AvatarWithSash
+                                          imageUrl={r.imageUrl}
+                                          alt={r.fullName}
+                                          size="sm"
+                                          fallback={r.fullName[0]?.toUpperCase() ?? "?"}
+                                        />
+                                        {r.fullName}
+                                      </Link>
+                                      <button
+                                        type="button"
+                                        title={`Remove ${r.fullName}'s vote`}
+                                        disabled={!!voteBusyKey}
+                                        onClick={() => adminVote("remove", r.id, o.id)}
+                                        className="mr-0.5 flex h-5 w-5 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                                      >
+                                        <span className="sr-only">Remove vote</span>
+                                        {removing ? "…" : "×"}
+                                      </button>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <form
+                              className="mt-2 flex flex-wrap items-end gap-2"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                if (!selectedAddUserId) return;
+                                adminVote("add", selectedAddUserId, o.id);
+                              }}
+                            >
+                              <div className="min-w-[8rem] flex-1">
+                                <label className="sr-only" htmlFor={`add-search-${o.id}`}>
+                                  Search members for {optionAxisLabel(o)}
+                                </label>
+                                <input
+                                  id={`add-search-${o.id}`}
+                                  type="search"
+                                  value={addSearchByOptionId[o.id] ?? ""}
+                                  onChange={(e) =>
+                                    setAddSearchByOptionId((prev) => ({
+                                      ...prev,
+                                      [o.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Search members…"
+                                  className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                                 />
-                                {r.fullName}
-                              </Link>
-                            ))}
-                          </div>
+                              </div>
+                              <div className="min-w-[10rem] flex-1">
+                                <label className="sr-only" htmlFor={`add-member-${o.id}`}>
+                                  Add member to {optionAxisLabel(o)}
+                                </label>
+                                <select
+                                  id={`add-member-${o.id}`}
+                                  value={selectedAddUserId}
+                                  onChange={(e) =>
+                                    setAddUserByOptionId((prev) => ({
+                                      ...prev,
+                                      [o.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                >
+                                  <option value="">— Add member —</option>
+                                  {addCandidates.map((m) => (
+                                    <option key={m.id} value={m.id}>
+                                      {m.fullName}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <button
+                                type="submit"
+                                disabled={
+                                  !selectedAddUserId ||
+                                  !!voteBusyKey ||
+                                  addCandidates.length === 0
+                                }
+                                className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                              >
+                                {voteBusyKey === `add:${o.id}:${selectedAddUserId}`
+                                  ? "Adding…"
+                                  : "Add"}
+                              </button>
+                            </form>
+                          </>
                         )}
                       </div>
                     </div>
