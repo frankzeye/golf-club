@@ -62,6 +62,9 @@ interface RegisteredUser {
   scgaOfficial?: boolean;
   handicapIndex: number | null;
   paymentStatus: string;
+  teammateUserId?: string | null;
+  teammateName?: string | null;
+  teammateSlug?: string | null;
 }
 
 interface ClubMember {
@@ -125,6 +128,7 @@ interface TournamentDetail {
   registeredCount: number;
   isRegistered: boolean;
   myPaymentStatus: string | null;
+  myTeammateUserId?: string | null;
   registeredUsers: RegisteredUser[];
   flights?: TournamentFlightData[];
   foursomes?: TournamentFoursomeData[];
@@ -280,6 +284,7 @@ export default function TournamentDetailPage() {
   const [handicapDrafts, setHandicapDrafts] = useState<Record<string, string>>({});
   const [savingHandicapId, setSavingHandicapId] = useState<string | null>(null);
   const [generatingTeams, setGeneratingTeams] = useState(false);
+  const [teammateUserId, setTeammateUserId] = useState("");
 
   const loadComments = useCallback(() => {
     if (!id) return;
@@ -303,6 +308,7 @@ export default function TournamentDetailPage() {
       .then((data) => {
         setError("");
         setTournament(data);
+        setTeammateUserId(data.myTeammateUserId ?? "");
         setHandicapDrafts(
           Object.fromEntries(
             (data.registeredUsers ?? []).map(
@@ -375,8 +381,23 @@ export default function TournamentDetailPage() {
       );
   }, [clubMembers, tournament]);
 
+  const teammateOptions = useMemo(() => {
+    if (!session?.user?.id) return [];
+    return [...clubMembers]
+      .filter((m) => m.id !== session.user.id)
+      .sort((a, b) =>
+        a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" })
+      );
+  }, [clubMembers, session?.user?.id]);
+
   useEffect(() => {
-    if (status !== "authenticated" || !isAdmin || !tournament) return;
+    if (
+      status !== "authenticated" ||
+      !tournament ||
+      (tournament.individualOrTeam !== "team" && !isAdmin)
+    ) {
+      return;
+    }
     fetch("/api/members")
       .then((res) => (res.ok ? res.json() : []))
       .then(setClubMembers)
@@ -429,6 +450,13 @@ export default function TournamentDetailPage() {
     try {
       const res = await fetch(`/api/tournaments/${tournament.id}/register`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teammateUserId:
+            tournament.individualOrTeam === "team" && teammateUserId
+              ? teammateUserId
+              : null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1395,6 +1423,8 @@ export default function TournamentDetailPage() {
                 <AdminRegisterMemberForm
                   tournamentId={tournament.id}
                   members={availableMembersToAdd}
+                  teammateOptions={clubMembers}
+                  isTeamTournament={tournament.individualOrTeam === "team"}
                   hasBuyIn={hasBuyIn}
                   isFull={isFull}
                   onSuccess={() => {
@@ -1411,6 +1441,18 @@ export default function TournamentDetailPage() {
             <div className="mt-6 space-y-4">
               {tournament.isRegistered ? (
                 <>
+                  {tournament.individualOrTeam === "team" &&
+                  tournament.registeredUsers.some((u) => u.id === session?.user?.id && u.teammateName) ? (
+                    <p className="text-sm text-stone-600">
+                      Teammate preference:{" "}
+                      <span className="font-medium text-stone-900">
+                        {
+                          tournament.registeredUsers.find((u) => u.id === session?.user?.id)
+                            ?.teammateName
+                        }
+                      </span>
+                    </p>
+                  ) : null}
                   {(tournament.myPaymentStatus === "unpaid") &&
                     ((tournament.greenFee ?? 0) + (tournament.prizePool ?? 0) + (tournament.clubDonation ?? 0)) > 0 && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
@@ -1475,6 +1517,33 @@ export default function TournamentDetailPage() {
                 </Link>
               ) : (
                 <>
+                  {tournament.individualOrTeam === "team" && (
+                    <div className="rounded-lg border border-stone-200 bg-white p-4">
+                      <label
+                        htmlFor="register-teammate"
+                        className="block text-sm font-medium text-stone-900"
+                      >
+                        Teammate preference
+                      </label>
+                      <p className="mt-1 text-xs text-stone-500">
+                        Optional. Pick who you want to play with and admins can use it when
+                        building teams.
+                      </p>
+                      <select
+                        id="register-teammate"
+                        value={teammateUserId}
+                        onChange={(e) => setTeammateUserId(e.target.value)}
+                        className="mt-3 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      >
+                        <option value="">No preference</option>
+                        {teammateOptions.map((member) => (
+                          <option key={member.id} value={member.id}>
+                            {member.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   {((tournament.greenFee ?? 0) + (tournament.prizePool ?? 0) + (tournament.clubDonation ?? 0)) > 0 && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
                       <p className="text-sm text-amber-900">
@@ -1673,6 +1742,21 @@ export default function TournamentDetailPage() {
                           </span>
                         )}
                       </Link>
+                      {tournament.individualOrTeam === "team" && u.teammateName && (
+                        <span className="truncate text-xs text-stone-500">
+                          Wants to team with{" "}
+                          {u.teammateSlug ? (
+                            <Link
+                              href={`/members/${u.teammateSlug}`}
+                              className="font-medium text-stone-700 hover:text-emerald-600"
+                            >
+                              {u.teammateName}
+                            </Link>
+                          ) : (
+                            <span className="font-medium text-stone-700">{u.teammateName}</span>
+                          )}
+                        </span>
+                      )}
                       {isAdmin ? (
                         <label className="flex shrink-0 items-center gap-1.5 text-xs text-stone-600">
                           <span className="font-medium">HCP</span>

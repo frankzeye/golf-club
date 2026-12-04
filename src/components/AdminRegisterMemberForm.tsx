@@ -10,6 +10,8 @@ export interface MemberOption {
 interface AdminRegisterMemberFormProps {
   tournamentId: string;
   members: MemberOption[];
+  teammateOptions: MemberOption[];
+  isTeamTournament: boolean;
   hasBuyIn: boolean;
   isFull: boolean;
   onSuccess: () => void;
@@ -19,12 +21,15 @@ interface AdminRegisterMemberFormProps {
 export function AdminRegisterMemberForm({
   tournamentId,
   members,
+  teammateOptions,
+  isTeamTournament,
   hasBuyIn,
   isFull,
   onSuccess,
   onError,
 }: AdminRegisterMemberFormProps) {
   const [userId, setUserId] = useState("");
+  const [teammateUserId, setTeammateUserId] = useState("");
   const [markAsPaid, setMarkAsPaid] = useState(false);
   const [search, setSearch] = useState("");
   const [isAdding, setIsAdding] = useState(false);
@@ -35,6 +40,11 @@ export function AdminRegisterMemberForm({
     return members.filter((m) => m.fullName.toLowerCase().includes(query));
   }, [members, search]);
 
+  const teammateCandidates = useMemo(
+    () => teammateOptions.filter((m) => m.id !== userId),
+    [teammateOptions, userId]
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId) return;
@@ -44,7 +54,11 @@ export function AdminRegisterMemberForm({
       const res = await fetch(`/api/tournaments/${tournamentId}/registrations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, markAsPaid }),
+        body: JSON.stringify({
+          userId,
+          teammateUserId: isTeamTournament && teammateUserId ? teammateUserId : null,
+          markAsPaid,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -52,6 +66,7 @@ export function AdminRegisterMemberForm({
         return;
       }
       setUserId("");
+      setTeammateUserId("");
       setMarkAsPaid(false);
       setSearch("");
       onSuccess();
@@ -120,6 +135,29 @@ export function AdminRegisterMemberForm({
           <p className="mt-1 text-xs text-stone-500">No members match that search.</p>
         )}
       </div>
+      {isTeamTournament && (
+        <div>
+          <label
+            htmlFor="admin-teammate-select"
+            className="block text-xs font-medium text-stone-600"
+          >
+            Teammate preference
+          </label>
+          <select
+            id="admin-teammate-select"
+            value={teammateUserId}
+            onChange={(e) => setTeammateUserId(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          >
+            <option value="">No preference</option>
+            {teammateCandidates.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.fullName}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {hasBuyIn && (
         <label className="flex items-center gap-2 text-sm text-stone-700">
           <input

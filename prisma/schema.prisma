@@ -48,6 +48,7 @@ model User {
   scgaOfficial  Boolean  @default(false)
   createdAt     DateTime @default(now())
   tournamentRegistrations TournamentRegistration[]
+  teammateForRegistrations TournamentRegistration[] @relation("TournamentRegistrationTeammate")
   tournamentFlightMembers TournamentFlightMember[]
   tournamentFoursomeMembers TournamentFoursomeMember[]
   tournamentTeamMembers TournamentTeamMember[]
@@ -244,11 +245,13 @@ model TournamentRegistration {
   id            String   @id @default(cuid())
   tournamentId  String
   userId        String
+  teammateUserId String?
   paymentStatus String   @default("unpaid")  // "unpaid" | "pending" | "confirmed"
   handicapIndex Float?
   createdAt     DateTime @default(now())
   tournament    Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teammate      User?      @relation("TournamentRegistrationTeammate", fields: [teammateUserId], references: [id], onDelete: SetNull)
   @@unique([tournamentId, userId])
 }
 

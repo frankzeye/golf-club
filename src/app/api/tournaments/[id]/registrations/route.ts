@@ -22,7 +22,7 @@ export async function POST(
     return NextResponse.json({ error: "Tournament not found" }, { status: 404 });
   }
 
-  let body: { userId?: string; markAsPaid?: boolean };
+  let body: { userId?: string; markAsPaid?: boolean; teammateUserId?: string };
   try {
     body = await request.json();
   } catch {
@@ -30,8 +30,18 @@ export async function POST(
   }
 
   const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+  const teammateUserId =
+    typeof body.teammateUserId === "string" && body.teammateUserId.trim()
+      ? body.teammateUserId.trim()
+      : null;
   if (!userId) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });
+  }
+  if (teammateUserId === userId) {
+    return NextResponse.json(
+      { error: "Member cannot be their own teammate" },
+      { status: 400 }
+    );
   }
 
   const user = await prisma.user.findUnique({
@@ -53,6 +63,21 @@ export async function POST(
   if (tournamentWithCount._count.registrations >= tournamentWithCount.availableSpots) {
     return NextResponse.json({ error: "Tournament is full" }, { status: 400 });
   }
+  if (teammateUserId && tournamentWithCount.individualOrTeam !== "team") {
+    return NextResponse.json(
+      { error: "Teammate selection is only available for team tournaments" },
+      { status: 400 }
+    );
+  }
+  if (teammateUserId) {
+    const teammate = await prisma.user.findUnique({
+      where: { id: teammateUserId },
+      select: { id: true },
+    });
+    if (!teammate) {
+      return NextResponse.json({ error: "Selected teammate was not found" }, { status: 404 });
+    }
+  }
 
   const totalBuyIn =
     (tournamentWithCount.greenFee ?? 0) +
@@ -67,6 +92,7 @@ export async function POST(
       data: {
         tournamentId: tournamentWithCount.id,
         userId,
+        teammateUserId,
         paymentStatus,
         handicapIndex: user.handicapIndex,
       },

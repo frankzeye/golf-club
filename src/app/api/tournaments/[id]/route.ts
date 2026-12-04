@@ -48,6 +48,14 @@ export async function GET(
     include: {
       registrations: {
         include: {
+          teammate: {
+            select: {
+              id: true,
+              slug: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
           user: {
             select: {
               id: true,
@@ -105,6 +113,14 @@ export async function GET(
     scgaOfficial: r.user.scgaOfficial ?? false,
     handicapIndex: resolveRegistrationHandicapIndex(r.handicapIndex, r.user.handicapIndex),
     paymentStatus: r.paymentStatus,
+    teammateUserId: r.teammate?.id ?? null,
+    teammateName: r.teammate
+      ? [r.teammate.firstName, r.teammate.lastName].filter(Boolean).join(" ") || "—"
+      : null,
+    teammateSlug: r.teammate
+      ? r.teammate.slug ??
+        memberSlug(r.teammate.firstName ?? "", r.teammate.lastName ?? "")
+      : null,
   }));
 
   const flights =
@@ -167,6 +183,7 @@ export async function GET(
     registeredCount: t.registrations.length,
     isRegistered: !!myRegistration,
     myPaymentStatus: myRegistration?.paymentStatus ?? null,
+    myTeammateUserId: myRegistration?.teammateUserId ?? null,
     registeredUsers,
     playRound: t.playRound
       ? {
