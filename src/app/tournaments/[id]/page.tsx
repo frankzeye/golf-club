@@ -1562,7 +1562,7 @@ export default function TournamentDetailPage() {
                     type="button"
                     onClick={handleRegister}
                     disabled={registering || isFull}
-                    className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                    className="w-full rounded-xl bg-emerald-600 px-6 py-4 text-base font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-50 sm:w-auto sm:min-w-[220px]"
                   >
                     {registering ? "…" : isFull ? "Full" : "Register"}
                   </button>
