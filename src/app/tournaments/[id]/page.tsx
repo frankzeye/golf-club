@@ -1517,6 +1517,20 @@ export default function TournamentDetailPage() {
                 </Link>
               ) : (
                 <>
+                  {((tournament.greenFee ?? 0) + (tournament.prizePool ?? 0) + (tournament.clubDonation ?? 0)) > 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+                      <p className="text-sm text-amber-900">
+                        <span className="font-medium">Buy-in: {formatCurrency((tournament.greenFee ?? 0) + (tournament.prizePool ?? 0) + (tournament.clubDonation ?? 0))}</span>
+                      </p>
+                      <p className="mt-1 text-sm text-amber-800">
+                        {tournament.paymentMethod === "venmo" && tournament.venmoUsername
+                          ? "When you click Register, you'll be taken to Venmo to send your payment. Once paid, an admin will confirm your payment."
+                          : tournament.paymentMethod === "cash"
+                          ? "Pay cash at the event. An admin will confirm your payment."
+                          : "Complete your payment after registering. An admin will confirm your payment."}
+                      </p>
+                    </div>
+                  )}
                   {tournament.individualOrTeam === "team" && (
                     <div className="rounded-lg border border-stone-200 bg-white p-4">
                       <label
@@ -1542,20 +1556,6 @@ export default function TournamentDetailPage() {
                           </option>
                         ))}
                       </select>
-                    </div>
-                  )}
-                  {((tournament.greenFee ?? 0) + (tournament.prizePool ?? 0) + (tournament.clubDonation ?? 0)) > 0 && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-                      <p className="text-sm text-amber-900">
-                        <span className="font-medium">Buy-in: {formatCurrency((tournament.greenFee ?? 0) + (tournament.prizePool ?? 0) + (tournament.clubDonation ?? 0))}</span>
-                      </p>
-                      <p className="mt-1 text-sm text-amber-800">
-                        {tournament.paymentMethod === "venmo" && tournament.venmoUsername
-                          ? "When you click Register, you'll be taken to Venmo to send your payment. Once paid, an admin will confirm your payment."
-                          : tournament.paymentMethod === "cash"
-                          ? "Pay cash at the event. An admin will confirm your payment."
-                          : "Complete your payment after registering. An admin will confirm your payment."}
-                      </p>
                     </div>
                   )}
                   <button
