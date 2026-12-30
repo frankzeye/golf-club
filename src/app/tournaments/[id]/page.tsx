@@ -10,7 +10,11 @@ import { CourseAutocomplete } from "@/components/CourseAutocomplete";
 import { CourseStrokeIndexEditor } from "@/components/CourseStrokeIndexEditor";
 import { AvatarWithSash } from "@/components/AvatarWithSash";
 import { formatStartTime } from "@/lib/tournament-time";
-import { TOURNAMENT_SCORING_FORMATS, FLIGHTS_SCORING_FORMAT } from "@/lib/tournament-scoring-formats";
+import {
+  TOURNAMENT_SCORING_FORMATS,
+  FLIGHTS_SCORING_FORMAT,
+  allowsTeammatePreference,
+} from "@/lib/tournament-scoring-formats";
 import { memberProfileHref } from "@/lib/member-slug";
 import {
   TournamentFlightLeaderboards,
@@ -453,7 +457,7 @@ export default function TournamentDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           teammateUserId:
-            tournament.individualOrTeam === "team" && teammateUserId
+            allowsTeammatePreference(tournament) && teammateUserId
               ? teammateUserId
               : null,
         }),
@@ -1424,7 +1428,7 @@ export default function TournamentDetailPage() {
                   tournamentId={tournament.id}
                   members={availableMembersToAdd}
                   teammateOptions={clubMembers}
-                  isTeamTournament={tournament.individualOrTeam === "team"}
+                  isTeamTournament={allowsTeammatePreference(tournament)}
                   hasBuyIn={hasBuyIn}
                   isFull={isFull}
                   onSuccess={() => {
@@ -1441,7 +1445,7 @@ export default function TournamentDetailPage() {
             <div className="mt-6 space-y-4">
               {tournament.isRegistered ? (
                 <>
-                  {tournament.individualOrTeam === "team" &&
+                  {allowsTeammatePreference(tournament) &&
                   tournament.registeredUsers.some((u) => u.id === session?.user?.id && u.teammateName) ? (
                     <p className="text-sm text-stone-600">
                       Teammate preference:{" "}
@@ -1531,7 +1535,7 @@ export default function TournamentDetailPage() {
                       </p>
                     </div>
                   )}
-                  {tournament.individualOrTeam === "team" && (
+                  {allowsTeammatePreference(tournament) && (
                     <div className="rounded-lg border border-stone-200 bg-white p-4">
                       <label
                         htmlFor="register-teammate"
@@ -1742,7 +1746,7 @@ export default function TournamentDetailPage() {
                           </span>
                         )}
                       </Link>
-                      {tournament.individualOrTeam === "team" && u.teammateName && (
+                      {allowsTeammatePreference(tournament) && u.teammateName && (
                         <span className="truncate text-xs text-stone-500">
                           Wants to team with{" "}
                           {u.teammateSlug ? (

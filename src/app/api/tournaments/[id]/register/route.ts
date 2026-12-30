@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { findTournamentByIdOrSlug } from "@/lib/tournament-resolve";
+import { allowsTeammatePreference } from "@/lib/tournament-scoring-formats";
 import { isTournamentPast } from "@/lib/tournament-status";
 
 /**
@@ -68,9 +69,9 @@ export async function POST(
     select: { handicapIndex: true },
   });
 
-  if (teammateUserId && tournamentWithCount.individualOrTeam !== "team") {
+  if (teammateUserId && !allowsTeammatePreference(tournamentWithCount)) {
     return NextResponse.json(
-      { error: "Teammate selection is only available for team tournaments" },
+      { error: "Teammate selection is not available for this tournament" },
       { status: 400 }
     );
   }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { findTournamentByIdOrSlug } from "@/lib/tournament-resolve";
+import { allowsTeammatePreference } from "@/lib/tournament-scoring-formats";
 
 /**
  * POST /api/tournaments/[id]/registrations - Admin adds a member to a tournament
@@ -63,9 +64,9 @@ export async function POST(
   if (tournamentWithCount._count.registrations >= tournamentWithCount.availableSpots) {
     return NextResponse.json({ error: "Tournament is full" }, { status: 400 });
   }
-  if (teammateUserId && tournamentWithCount.individualOrTeam !== "team") {
+  if (teammateUserId && !allowsTeammatePreference(tournamentWithCount)) {
     return NextResponse.json(
-      { error: "Teammate selection is only available for team tournaments" },
+      { error: "Teammate selection is not available for this tournament" },
       { status: 400 }
     );
   }
