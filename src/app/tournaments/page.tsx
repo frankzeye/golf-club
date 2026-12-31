@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { Header } from "@/components/Header";
@@ -52,6 +52,11 @@ export default function TournamentsPage() {
   const [upcoming, setUpcoming] = useState<Tournament[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [transferMessage, setTransferMessage] = useState("");
+  const [transferError, setTransferError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const loadTournaments = () => {
     setLoadError("");
@@ -94,6 +99,88 @@ export default function TournamentsPage() {
     loadTournaments();
   }, [status]);
 
+  const handleExport = async () => {
+    setTransferError("");
+    setTransferMessage("");
+    setExporting(true);
+    try {
+      const res = await fetch("/api/tournaments/export");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(
+          (data as { error?: string }).error || `Export failed (${res.status})`
+        );
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const stamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `tournaments-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setTransferMessage("Tournaments exported.");
+    } catch (err) {
+      setTransferError(err instanceof Error ? err.message : "Failed to export tournaments");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    setTransferError("");
+    setTransferMessage("");
+    const confirmed = window.confirm(
+      "Import tournaments from this file? Tournaments with the same slug on this site will be replaced."
+    );
+    if (!confirmed) {
+      if (importInputRef.current) importInputRef.current.value = "";
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const payload = JSON.parse(text);
+      const res = await fetch("/api/tournaments/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          (data as { error?: string }).error || `Import failed (${res.status})`
+        );
+      }
+      const imported = (data as { imported?: number }).imported ?? 0;
+      const replaced = (data as { replaced?: number }).replaced ?? 0;
+      const skipped = Array.isArray((data as { skippedMembers?: string[] }).skippedMembers)
+        ? (data as { skippedMembers: string[] }).skippedMembers
+        : [];
+      const skippedNote =
+        skipped.length > 0
+          ? ` Skipped ${skipped.length} member${skipped.length === 1 ? "" : "s"} not found locally by email.`
+          : "";
+      setTransferMessage(
+        `Imported ${imported} tournament${imported === 1 ? "" : "s"}` +
+          (replaced > 0 ? ` (${replaced} replaced)` : "") +
+          `.${skippedNote}`
+      );
+      loadTournaments();
+    } catch (err) {
+      setTransferError(
+        err instanceof Error ? err.message : "Failed to import tournaments"
+      );
+    } finally {
+      setImporting(false);
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  };
+
   const formatCurrency = (n: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 
@@ -134,14 +221,46 @@ export default function TournamentsPage() {
             </p>
           </div>
           {isAdmin && (
-            <Link
-              href="/tournaments/create"
-              className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
-            >
-              Create Tournament
-            </Link>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleExport}
+                disabled={exporting || importing}
+                className="rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                {exporting ? "Exporting…" : "Export"}
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                disabled={exporting || importing}
+                className="rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                {importing ? "Importing…" : "Import"}
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => handleImportFile(e.target.files?.[0])}
+              />
+              <Link
+                href="/tournaments/create"
+                className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
+              >
+                Create Tournament
+              </Link>
+            </div>
           )}
         </div>
+
+        {transferError && (
+          <p className="mt-4 text-sm text-red-600">{transferError}</p>
+        )}
+        {transferMessage && (
+          <p className="mt-4 text-sm text-emerald-700">{transferMessage}</p>
+        )}
 
         {loadError && (
           <div className="mt-4 flex items-center gap-3">
