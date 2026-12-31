@@ -12,7 +12,7 @@ export async function findTournamentByIdOrSlug(idOrSlug: string) {
     where: isSlug ? { slug: idOrSlug } : { id: idOrSlug },
   });
   if (tournament && !tournament.slug) {
-    const baseSlug = tournamentSlug(tournament.date, tournament.name);
+    const baseSlug = tournamentSlug(tournament.date, tournament.name, tournament.dayTbd);
     const slug = await findUniqueSlug(baseSlug, tournament.id);
     tournament = await prisma.tournament.update({
       where: { id: tournament.id },

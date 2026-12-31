@@ -13,6 +13,7 @@ import {
   type TournamentCreateFormState,
 } from "@/lib/tournament-create-form";
 import { TOURNAMENT_SCORING_FORMATS } from "@/lib/tournament-scoring-formats";
+import { currentTournamentMonth } from "@/lib/tournament-date";
 
 const CREATE_STEPS = [
   "Basic Information",
@@ -114,12 +115,59 @@ export function TournamentCreateWizard() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-stone-700">Date</label>
-              <input
-                type="date"
-                value={form.date}
-                onChange={(e) => setForm((prev) => ({ ...prev, date: e.target.value }))}
-                className={inputClass}
-              />
+              {form.dayTbd && !form.dateTbd ? (
+                <input
+                  type="month"
+                  value={form.month}
+                  min={currentTournamentMonth()}
+                  onChange={(e) => setForm((prev) => ({ ...prev, month: e.target.value }))}
+                  className={inputClass}
+                />
+              ) : (
+                <input
+                  type="date"
+                  value={form.date}
+                  disabled={form.dateTbd}
+                  onChange={(e) => setForm((prev) => ({ ...prev, date: e.target.value }))}
+                  className={`${inputClass} disabled:bg-stone-100 disabled:text-stone-400`}
+                />
+              )}
+              <label className="mt-2 flex items-center gap-2 text-sm text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={form.dateTbd}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      dateTbd: e.target.checked,
+                      dayTbd: e.target.checked ? false : prev.dayTbd,
+                      date: e.target.checked ? "" : prev.date,
+                      month: e.target.checked ? "" : prev.month,
+                    }))
+                  }
+                  className="rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                Date TBD
+              </label>
+              <label className="mt-2 flex items-center gap-2 text-sm text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={form.dayTbd}
+                  disabled={form.dateTbd}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      dayTbd: e.target.checked,
+                      month: e.target.checked
+                        ? prev.month || prev.date.slice(0, 7) || currentTournamentMonth()
+                        : prev.month,
+                      date: e.target.checked ? prev.date : prev.date || (prev.month ? `${prev.month}-01` : ""),
+                    }))
+                  }
+                  className="rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                Day TBD
+              </label>
             </div>
             <div>
               <label className="block text-sm font-medium text-stone-700">Start Time</label>

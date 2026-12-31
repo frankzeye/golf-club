@@ -6,6 +6,10 @@ import { memberSlug } from "@/lib/member-slug";
 import { parseStartTime } from "@/lib/tournament-time";
 import { resolveCourseSelection } from "@/lib/golf-course";
 import { isTournamentPast } from "@/lib/tournament-status";
+import {
+  compareTournamentDatesDesc,
+  parseOptionalTournamentDate,
+} from "@/lib/tournament-date";
 
 /**
  * GET /api/tournaments - List all tournaments (past and upcoming)
@@ -35,12 +39,12 @@ export async function GET(request: NextRequest) {
     const now = new Date();
     const past = tournaments
       .filter((t) => isTournamentPast(t, t.playRound, now))
-      .sort((a, b) => b.date.getTime() - a.date.getTime());
+      .sort((a, b) => compareTournamentDatesDesc(a.date, b.date));
     const upcoming = tournaments.filter((t) => !isTournamentPast(t, t.playRound, now));
 
     const format = (t: (typeof tournaments)[0]) => {
       const { registrations, ...rest } = t;
-      const slug = t.slug ?? tournamentSlug(t.date, t.name);
+      const slug = t.slug ?? tournamentSlug(t.date, t.name, t.dayTbd);
       const registeredUsers = registrations.map((r) => ({
         id: r.user.id,
         slug: r.user.slug ?? memberSlug(r.user.firstName ?? "", r.user.lastName ?? ""),
@@ -121,16 +125,13 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { name, description, date, startTime, course, courseId, scoringFormat, individualOrTeam, teamSize, availableSpots, greenFee, prizePool, clubDonation, paymentMethod, venmoUsername, prizes, adminOnly } = body;
+    const { name, description, date, dayTbd, startTime, course, courseId, scoringFormat, individualOrTeam, teamSize, availableSpots, greenFee, prizePool, clubDonation, paymentMethod, venmoUsername, prizes, adminOnly } = body;
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       return NextResponse.json(
         { error: "Name is required" },
         { status: 400 }
       );
-    }
-    if (!date) {
-      return NextResponse.json({ error: "Date is required" }, { status: 400 });
     }
     if (!course || typeof course !== "string" || course.trim().length === 0) {
       return NextResponse.json({ error: "Course is required" }, { status: 400 });
@@ -189,8 +190,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const dateObj = new Date(date);
-    const baseSlug = tournamentSlug(dateObj, name.trim());
+    const parsedDate = parseOptionalTournamentDate(date, dayTbd === true);
+    if (!parsedDate.ok) {
+      return NextResponse.json({ error: parsedDate.error }, { status: 400 });
+    }
+    const dateObj = parsedDate.date;
+    const dayTbdVal = parsedDate.dayTbd;
+    const baseSlug = tournamentSlug(dateObj, name.trim(), dayTbdVal);
     const slug = await findUniqueSlug(baseSlug);
 
     const tournament = await prisma.tournament.create({
@@ -199,6 +205,7 @@ export async function POST(request: NextRequest) {
         description: typeof description === "string" && description.trim() ? description.trim() : null,
         slug,
         date: dateObj,
+        dayTbd: dayTbdVal,
         startTime: startTimeVal,
         course: courseSelection.course,
         courseId: courseSelection.courseId,

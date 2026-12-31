@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import { formatStartTime } from "@/lib/tournament-time";
+import { formatTournamentDateLabel } from "@/lib/tournament-date";
 import { AvatarWithSash } from "@/components/AvatarWithSash";
 
 interface RegisteredUser {
@@ -29,7 +30,8 @@ interface Tournament {
   id: string;
   slug: string;
   name: string;
-  date: string;
+  date: string | null;
+  dayTbd?: boolean;
   startTime: string | null;
   course: string;
   scoringFormat: string;
@@ -184,17 +186,70 @@ export default function TournamentsPage() {
   const formatCurrency = (n: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 
-  const formatDateWithTime = (dateStr: string, startTime?: string | null) => {
-    const d = new Date(dateStr + "T12:00:00");
-    const datePart = d.toLocaleDateString("en-US", {
+  const formatDateWithTime = (
+    dateStr: string | null,
+    startTime?: string | null,
+    dayTbd?: boolean
+  ) => {
+    const datePart = formatTournamentDateLabel(dateStr, {
+      dayTbd,
       weekday: "short",
       month: "short",
-      day: "numeric",
-      year: "numeric",
     });
     const timePart = formatStartTime(startTime);
     return timePart ? `${datePart} · ${timePart}` : datePart;
   };
+
+  const renderUpcomingCard = (t: Tournament) => (
+    <Link
+      key={t.id}
+      href={`/tournaments/${t.slug ?? t.id}`}
+      className="block rounded-xl border border-stone-200 bg-white p-5 shadow-sm transition-colors hover:border-stone-300 hover:shadow-md"
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-row items-start justify-between gap-4">
+            <h3 className="min-w-0 text-xl font-semibold text-stone-900">{t.name}</h3>
+            <span className="hidden shrink-0 items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-sm font-medium text-stone-700 sm:inline-flex">
+              {t.registeredCount} / {t.availableSpots} spots
+            </span>
+          </div>
+          <p className="mt-1 font-medium text-stone-700">{t.course}</p>
+          <p className="mt-3 text-sm text-stone-500">{formatDateWithTime(t.date, t.startTime, t.dayTbd)}</p>
+          <p className="mt-2 text-sm text-stone-500">
+            {t.scoringFormat}
+            {t.individualOrTeam === "team" && t.teamSize
+              ? ` · ${t.teamSize}-person teams`
+              : " · Individual"}
+          </p>
+          {((t.greenFee ?? 0) + (t.prizePool ?? 0) + (t.clubDonation ?? 0)) > 0 && (
+            <p className="mt-2 text-sm font-medium text-emerald-700">
+              {formatCurrency((t.greenFee ?? 0) + (t.prizePool ?? 0) + (t.clubDonation ?? 0))} buy-in
+            </p>
+          )}
+          <p className="mt-2 text-sm sm:hidden">
+            <span className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 font-medium text-stone-700">
+              {t.registeredCount} / {t.availableSpots} spots
+            </span>
+          </p>
+          {(t.registeredUsers ?? []).length > 0 && (
+            <div className="mt-4 flex flex-wrap -space-x-2" title={(t.registeredUsers ?? []).map((u) => u.fullName).join(", ")}>
+              {(t.registeredUsers ?? []).map((u) => (
+                <AvatarWithSash
+                  key={u.id}
+                  imageUrl={u.imageUrl}
+                  alt={u.fullName}
+                  size="sm"
+                  fallback={u.firstName ? u.firstName[0].toUpperCase() : "?"}
+                  className="h-7 w-7 border-2 border-white ring-2 ring-stone-200"
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
 
   if (status === "loading" || isLoading) {
     return (
@@ -286,56 +341,12 @@ export default function TournamentsPage() {
                 Upcoming
               </h2>
               <div className="mt-4 space-y-3">
-                {upcoming.map((t) => (
-                  <Link
-                    key={t.id}
-                    href={`/tournaments/${t.slug ?? t.id}`}
-                    className="block rounded-xl border border-stone-200 bg-white p-5 shadow-sm transition-colors hover:border-stone-300 hover:shadow-md"
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-row items-start justify-between gap-4">
-                          <h3 className="text-xl font-semibold text-stone-900">{t.name}</h3>
-                          <span className="hidden shrink-0 items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-sm font-medium text-stone-700 sm:inline-flex">
-                            {t.registeredCount} / {t.availableSpots} spots
-                          </span>
-                        </div>
-                        <p className="mt-1 font-medium text-stone-700">{t.course}</p>
-                        <p className="mt-3 text-sm text-stone-500">{formatDateWithTime(t.date, t.startTime)}</p>
-                        <p className="mt-2 text-sm text-stone-500">
-                          {t.scoringFormat}
-                          {t.individualOrTeam === "team" && t.teamSize
-                            ? ` · ${t.teamSize}-person teams`
-                            : " · Individual"}
-                        </p>
-                        {((t.greenFee ?? 0) + (t.prizePool ?? 0) + (t.clubDonation ?? 0)) > 0 && (
-                          <p className="mt-2 text-sm font-medium text-emerald-700">
-                            {formatCurrency((t.greenFee ?? 0) + (t.prizePool ?? 0) + (t.clubDonation ?? 0))} buy-in
-                          </p>
-                        )}
-                        <p className="mt-2 text-sm sm:hidden">
-                          <span className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 font-medium text-stone-700">
-                            {t.registeredCount} / {t.availableSpots} spots
-                          </span>
-                        </p>
-                        {(t.registeredUsers ?? []).length > 0 && (
-                          <div className="mt-4 flex -space-x-2" title={(t.registeredUsers ?? []).map((u) => u.fullName).join(", ")}>
-                            {(t.registeredUsers ?? []).map((u) => (
-                              <AvatarWithSash
-                                key={u.id}
-                                imageUrl={u.imageUrl}
-                                alt={u.fullName}
-                                size="sm"
-                                fallback={u.firstName ? u.firstName[0].toUpperCase() : "?"}
-                                className="h-7 w-7 border-2 border-white ring-2 ring-stone-200"
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </Link>
-                ))}
+                {renderUpcomingCard(upcoming[0])}
+                {upcoming.length > 1 && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {upcoming.slice(1).map((t) => renderUpcomingCard(t))}
+                  </div>
+                )}
               </div>
             </section>
           )}
@@ -365,7 +376,7 @@ export default function TournamentsPage() {
                           </span>
                         </div>
                         <p className="mt-1 font-medium text-stone-700">{t.course}</p>
-                        <p className="mt-3 text-sm text-stone-500">{formatDateWithTime(t.date, t.startTime)}</p>
+                        <p className="mt-3 text-sm text-stone-500">{formatDateWithTime(t.date, t.startTime, t.dayTbd)}</p>
                         <p className="mt-2 text-sm text-stone-500">
                           {t.scoringFormat}
                           {t.individualOrTeam === "team" && t.teamSize

@@ -25,7 +25,8 @@ export interface TournamentExportRecord {
   slug: string;
   name: string;
   description: string | null;
-  date: string;
+  date: string | null;
+  dayTbd?: boolean;
   startTime: string | null;
   course: string;
   courseId: string | null;
@@ -217,10 +218,11 @@ export async function exportTournaments(): Promise<TournamentExportFile> {
     version: TOURNAMENT_EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
     tournaments: tournaments.map((tournament) => ({
-      slug: tournament.slug ?? tournamentSlug(tournament.date, tournament.name),
+      slug: tournament.slug ?? tournamentSlug(tournament.date, tournament.name, tournament.dayTbd),
       name: tournament.name,
       description: tournament.description,
-      date: tournament.date.toISOString(),
+      date: tournament.date ? tournament.date.toISOString() : null,
+      dayTbd: tournament.dayTbd,
       startTime: tournament.startTime,
       course: tournament.course,
       courseId: tournament.courseId,
@@ -324,14 +326,19 @@ export async function importTournaments(
   let replaced = 0;
 
   for (const record of payload.tournaments) {
-    if (!record?.name || !record?.date || !record?.course || !record?.scoringFormat) {
-      throw new Error("Each tournament needs a name, date, course, and scoring format");
+    if (!record?.name || !record?.course || !record?.scoringFormat) {
+      throw new Error("Each tournament needs a name, course, and scoring format");
+    }
+
+    const importedDate = record.date ? new Date(record.date) : null;
+    if (record.date && Number.isNaN(importedDate?.getTime())) {
+      throw new Error(`Invalid date for tournament "${record.name}"`);
     }
 
     const slug =
       typeof record.slug === "string" && record.slug.trim()
         ? record.slug.trim()
-        : tournamentSlug(new Date(record.date), record.name);
+        : tournamentSlug(importedDate, record.name, record.dayTbd === true);
 
     const existing = await prisma.tournament.findUnique({
       where: { slug },
@@ -351,7 +358,8 @@ export async function importTournaments(
         slug,
         name: record.name,
         description: record.description ?? null,
-        date: new Date(record.date),
+        date: importedDate,
+        dayTbd: importedDate ? record.dayTbd === true : false,
         startTime: record.startTime ?? null,
         course: record.course,
         courseId: await existingCourseId(record.courseId),

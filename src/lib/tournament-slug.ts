@@ -1,15 +1,22 @@
 /**
  * Generate a URL slug for a tournament: MM-DD-YY-name-in-lowercase-with-dashes
+ * Tournaments without a date use tbd-name.
  */
-export function tournamentSlug(date: Date, name: string): string {
-  const d = new Date(date);
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  const yy = String(d.getFullYear()).slice(-2);
+export function tournamentSlug(
+  date: Date | null | undefined,
+  name: string,
+  dayTbd = false
+): string {
   const nameSlug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "tournament";
+  if (!date) return `tbd-${nameSlug}`;
+  const d = new Date(date);
+  const useUtc = dayTbd;
+  const mm = String((useUtc ? d.getUTCMonth() : d.getMonth()) + 1).padStart(2, "0");
+  const dd = dayTbd ? "tbd" : String(d.getDate()).padStart(2, "0");
+  const yy = String(useUtc ? d.getUTCFullYear() : d.getFullYear()).slice(-2);
   return `${mm}-${dd}-${yy}-${nameSlug}`;
 }
 

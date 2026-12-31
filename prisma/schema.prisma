@@ -146,7 +146,8 @@ model Tournament {
   slug           String?  @unique
   name           String
   description    String?  // Short description shown under the title
-  date           DateTime
+  date           DateTime?
+  dayTbd         Boolean  @default(false) // When true, month/year are known and the day is TBD
   startTime      String?  // "HH:mm" local tee time, e.g. "08:30"
   course         String
   courseId       String?

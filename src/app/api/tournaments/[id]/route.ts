@@ -6,6 +6,7 @@ import { findTournamentByIdOrSlug } from "@/lib/tournament-resolve";
 import { resolveRegistrationHandicapIndex } from "@/lib/tournament-registration";
 import { tournamentSlug, findUniqueSlug } from "@/lib/tournament-slug";
 import { parseStartTime } from "@/lib/tournament-time";
+import { parseOptionalTournamentDate } from "@/lib/tournament-date";
 import { resolveCourseSelection } from "@/lib/golf-course";
 import { playRoundInclude } from "@/lib/play-round-format";
 import {
@@ -162,10 +163,11 @@ export async function GET(
 
   return NextResponse.json({
     id: t.id,
-    slug: t.slug ?? tournamentSlug(t.date, t.name),
+    slug: t.slug ?? tournamentSlug(t.date, t.name, t.dayTbd),
     name: t.name,
     description: t.description ?? null,
     date: t.date,
+    dayTbd: t.dayTbd,
     startTime: t.startTime ?? null,
     course: t.course,
     courseId: t.courseId ?? null,
@@ -232,6 +234,7 @@ export async function PATCH(
       name,
       description,
       date,
+      dayTbd,
       startTime,
       course,
       courseId,
@@ -256,8 +259,15 @@ export async function PATCH(
     if (description !== undefined) {
       updates.description = typeof description === "string" && description.trim() ? description.trim() : null;
     }
-    if (date != null) {
-      updates.date = new Date(date);
+    if (date !== undefined || dayTbd !== undefined) {
+      const nextDayTbd = dayTbd !== undefined ? dayTbd === true : tournament.dayTbd;
+      const rawDate = date !== undefined ? date : tournament.date;
+      const parsedDate = parseOptionalTournamentDate(rawDate, nextDayTbd);
+      if (!parsedDate.ok) {
+        return NextResponse.json({ error: parsedDate.error }, { status: 400 });
+      }
+      updates.date = parsedDate.date;
+      updates.dayTbd = parsedDate.dayTbd;
     }
     if (startTime !== undefined) {
       const startTimeVal = parseStartTime(startTime);
@@ -324,10 +334,19 @@ export async function PATCH(
       updates.adminOnly = adminOnly;
     }
 
-    if (updates.name != null || updates.date != null) {
+    if (
+      updates.name != null ||
+      Object.prototype.hasOwnProperty.call(updates, "date") ||
+      Object.prototype.hasOwnProperty.call(updates, "dayTbd")
+    ) {
       const name = (updates.name as string) ?? tournament.name;
-      const date = updates.date ? new Date(updates.date as string) : tournament.date;
-      const baseSlug = tournamentSlug(date, name);
+      const nextDate = Object.prototype.hasOwnProperty.call(updates, "date")
+        ? (updates.date as Date | null)
+        : tournament.date;
+      const nextDayTbd = Object.prototype.hasOwnProperty.call(updates, "dayTbd")
+        ? Boolean(updates.dayTbd)
+        : tournament.dayTbd;
+      const baseSlug = tournamentSlug(nextDate, name, nextDayTbd);
       updates.slug = await findUniqueSlug(baseSlug, tournament.id);
     }
 

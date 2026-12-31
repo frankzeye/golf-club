@@ -3,7 +3,8 @@ import { getAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { findMemberByIdOrSlug } from "@/lib/member-resolve";
 import { memberSlug, syncMemberSlug } from "@/lib/member-slug";
-import { isTournamentUpcoming } from "@/lib/tournament-status";
+import { isTournamentPast, isTournamentUpcoming } from "@/lib/tournament-status";
+import { formatTournamentDateLabel } from "@/lib/tournament-date";
 import { resolveCourseSelection } from "@/lib/golf-course";
 
 /**
@@ -74,10 +75,19 @@ export async function GET(
     { id: "play-1st", name: "Play in 1st Tourney", earned: hasPlayed },
   ];
 
-  const pastTournaments = await prisma.tournament.findMany({
-    where: { date: { lt: now } },
-    select: { id: true, name: true, slug: true, date: true, prizes: true },
-  });
+  const pastTournaments = (
+    await prisma.tournament.findMany({
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        date: true,
+        dayTbd: true,
+        prizes: true,
+        playRound: { select: { status: true } },
+      },
+    })
+  ).filter((t) => isTournamentPast(t, t.playRound, now));
 
   for (const t of pastTournaments) {
     if (!t.prizes) continue;
@@ -89,7 +99,11 @@ export async function GET(
         winnerIds?: string[];
       }>;
       const slug = t.slug ?? t.id;
-      const dateStr = t.date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      const dateStr = formatTournamentDateLabel(t.date, {
+        dayTbd: t.dayTbd,
+        weekday: "none",
+        month: "short",
+      });
       prizes.forEach((p, idx) => {
         const won =
           p.winnerId === user.id ||
@@ -129,6 +143,7 @@ export async function GET(
       id: r.tournament.id,
       name: r.tournament.name,
       date: r.tournament.date,
+      dayTbd: r.tournament.dayTbd,
       course: r.tournament.course,
     })),
     badges,

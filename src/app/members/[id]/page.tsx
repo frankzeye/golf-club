@@ -9,11 +9,13 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { AvatarWithSash } from "@/components/AvatarWithSash";
 import { CourseAutocomplete } from "@/components/CourseAutocomplete";
 import { memberProfileHref } from "@/lib/member-slug";
+import { formatTournamentDateLabel } from "@/lib/tournament-date";
 
 interface UpcomingTournament {
   id: string;
   name: string;
-  date: string;
+  date: string | null;
+  dayTbd?: boolean;
   course: string;
 }
 
@@ -194,15 +196,12 @@ export default function MemberDetailPage() {
     }
   };
 
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", {
+  const formatDate = (dateStr: string | null, dayTbd?: boolean) =>
+    formatTournamentDateLabel(dateStr, {
+      dayTbd,
       weekday: "short",
       month: "short",
-      day: "numeric",
-      year: "numeric",
     });
-  };
 
   const isAdmin = session?.user?.role === "admin";
   const canEditAdminOptions = isAdmin && member?.id !== session?.user?.id;
@@ -495,7 +494,7 @@ export default function MemberDetailPage() {
                     >
                       <span className="font-medium text-stone-900">{t.name}</span>
                       <span className="ml-2 text-stone-500">
-                        {formatDate(t.date)} · {t.course}
+                        {formatDate(t.date, t.dayTbd)} · {t.course}
                       </span>
                     </Link>
                   </li>

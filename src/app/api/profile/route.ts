@@ -3,6 +3,8 @@ import { getAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { syncMemberSlug } from "@/lib/member-slug";
 import { resolveCourseSelection } from "@/lib/golf-course";
+import { isTournamentPast } from "@/lib/tournament-status";
+import { formatTournamentDateLabel } from "@/lib/tournament-date";
 
 /**
  * GET /api/profile - Fetch the authenticated user's profile
@@ -29,7 +31,13 @@ export async function GET(request: NextRequest) {
       scgaOfficial: true,
       tournamentRegistrations: {
         include: {
-          tournament: { select: { date: true } },
+          tournament: {
+            select: {
+              date: true,
+              dayTbd: true,
+              playRound: { select: { status: true } },
+            },
+          },
         },
       },
     },
@@ -41,8 +49,8 @@ export async function GET(request: NextRequest) {
 
   const now = new Date();
   const hasRegistered = user.tournamentRegistrations.length >= 1;
-  const hasPlayed = user.tournamentRegistrations.some(
-    (r) => r.tournament.date < now
+  const hasPlayed = user.tournamentRegistrations.some((r) =>
+    isTournamentPast(r.tournament, r.tournament.playRound, now)
   );
 
   const badges: Array<{ id: string; name: string; earned: boolean; tournamentSlug?: string; tournamentName?: string }> = [
@@ -50,10 +58,19 @@ export async function GET(request: NextRequest) {
     { id: "play-1st", name: "Play in 1st Tourney", earned: hasPlayed },
   ];
 
-  const pastTournaments = await prisma.tournament.findMany({
-    where: { date: { lt: now } },
-    select: { id: true, name: true, slug: true, date: true, prizes: true },
-  });
+  const pastTournaments = (
+    await prisma.tournament.findMany({
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        date: true,
+        dayTbd: true,
+        prizes: true,
+        playRound: { select: { status: true } },
+      },
+    })
+  ).filter((t) => isTournamentPast(t, t.playRound, now));
 
   for (const t of pastTournaments) {
     if (!t.prizes) continue;
@@ -65,7 +82,11 @@ export async function GET(request: NextRequest) {
         winnerIds?: string[];
       }>;
       const slug = t.slug ?? t.id;
-      const dateStr = t.date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      const dateStr = formatTournamentDateLabel(t.date, {
+        dayTbd: t.dayTbd,
+        weekday: "none",
+        month: "short",
+      });
       prizes.forEach((p, idx) => {
         const won =
           p.winnerId === session.user!.id ||

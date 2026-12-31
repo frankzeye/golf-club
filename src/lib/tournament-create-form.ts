@@ -1,3 +1,5 @@
+import { isTournamentMonthPast } from "@/lib/tournament-date";
+
 export interface TournamentPrizeDraft {
   name: string;
   amount: string;
@@ -7,6 +9,9 @@ export interface TournamentCreateFormState {
   name: string;
   description: string;
   date: string;
+  month: string;
+  dateTbd: boolean;
+  dayTbd: boolean;
   startTime: string;
   course: string;
   courseId: string | null;
@@ -27,6 +32,9 @@ export const DEFAULT_TOURNAMENT_CREATE_FORM: TournamentCreateFormState = {
   name: "",
   description: "",
   date: "",
+  month: "",
+  dateTbd: false,
+  dayTbd: false,
   startTime: "",
   course: "",
   courseId: null,
@@ -47,7 +55,8 @@ export function serializeTournamentCreateForm(form: TournamentCreateFormState) {
   return {
     name: form.name.trim(),
     description: form.description.trim() || null,
-    date: form.date,
+    date: form.dateTbd ? null : form.dayTbd ? form.month : form.date,
+    dayTbd: !form.dateTbd && form.dayTbd,
     startTime: form.startTime || null,
     course: form.course.trim(),
     courseId: form.courseId,
@@ -76,7 +85,16 @@ export function validateTournamentCreateStep(
 ): string | null {
   if (step === 0) {
     if (!form.name.trim()) return "Tournament name is required.";
-    if (!form.date) return "Date is required.";
+    if (form.dateTbd) {
+      // fully TBD
+    } else if (form.dayTbd) {
+      if (!form.month) return "Month is required.";
+      if (isTournamentMonthPast(form.month)) {
+        return "That month has already passed. Choose the current month or a later one.";
+      }
+    } else if (!form.date) {
+      return "Date is required.";
+    }
     if (!form.course.trim()) return "Course is required.";
     return null;
   }

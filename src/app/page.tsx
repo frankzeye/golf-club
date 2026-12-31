@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { Header } from "@/components/Header";
 import { formatStartTime } from "@/lib/tournament-time";
+import { formatTournamentDateLabel } from "@/lib/tournament-date";
 
 interface Tournament {
   id: string;
   slug: string;
   name: string;
   date: string;
+  dayTbd?: boolean;
   startTime: string | null;
   course: string;
   registeredCount: number;
@@ -60,12 +62,12 @@ const FEATURES = [
   },
 ] as const;
 
-function formatDate(dateStr: string) {
-  const d = new Date(dateStr + "T12:00:00");
-  return d.toLocaleDateString("en-US", {
+function formatDate(dateStr: string, dayTbd?: boolean) {
+  return formatTournamentDateLabel(dateStr, {
+    dayTbd,
     weekday: "short",
     month: "short",
-    day: "numeric",
+    year: false,
   });
 }
 
@@ -237,7 +239,7 @@ export default function Home() {
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-sm font-medium text-stone-700">
-                        {formatDate(t.date)}
+                        {formatDate(t.date, t.dayTbd)}
                         {formatStartTime(t.startTime) && (
                           <> · {formatStartTime(t.startTime)}</>
                         )}

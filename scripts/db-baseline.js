@@ -24,6 +24,14 @@ async function main() {
       `ALTER TABLE "Tournament" ADD COLUMN IF NOT EXISTS "description" TEXT;`
     );
     console.log("Tournament.description column ensured.");
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "Tournament" ALTER COLUMN "date" DROP NOT NULL;`
+    );
+    console.log("Tournament.date nullable ensured.");
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "Tournament" ADD COLUMN IF NOT EXISTS "dayTbd" BOOLEAN NOT NULL DEFAULT false;`
+    );
+    console.log("Tournament.dayTbd column ensured.");
   } catch (err) {
     console.error("Failed to update schema:", err.message);
     process.exit(1);

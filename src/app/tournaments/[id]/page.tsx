@@ -10,6 +10,7 @@ import { CourseAutocomplete } from "@/components/CourseAutocomplete";
 import { CourseStrokeIndexEditor } from "@/components/CourseStrokeIndexEditor";
 import { AvatarWithSash } from "@/components/AvatarWithSash";
 import { formatStartTime } from "@/lib/tournament-time";
+import { formatTournamentDateLabel } from "@/lib/tournament-date";
 import {
   TOURNAMENT_SCORING_FORMATS,
   FLIGHTS_SCORING_FORMAT,
@@ -115,6 +116,7 @@ interface TournamentDetail {
   name: string;
   description?: string | null;
   date: string;
+  dayTbd?: boolean;
   startTime: string | null;
   course: string;
   courseId?: string | null;
@@ -261,6 +263,9 @@ export default function TournamentDetailPage() {
     name: "",
     description: "",
     date: "",
+    month: "",
+    dateTbd: false,
+    dayTbd: false,
     startTime: "",
     course: "",
     courseId: null as string | null,
@@ -307,7 +312,7 @@ export default function TournamentDetailPage() {
       })
       .then((data) => ({
         ...data,
-        date: typeof data.date === "string" ? data.date.split("T")[0] : data.date,
+        date: typeof data.date === "string" ? data.date.split("T")[0] : "",
       }))
       .then((data) => {
         setError("");
@@ -327,6 +332,9 @@ export default function TournamentDetailPage() {
           name: data.name ?? "",
           description: data.description ?? "",
           date: data.date ?? "",
+          month: data.date ? String(data.date).slice(0, 7) : "",
+          dateTbd: !data.date,
+          dayTbd: Boolean(data.date) && !!data.dayTbd,
           startTime: data.startTime ?? "",
           course: data.course ?? "",
           courseId: data.courseId ?? null,
@@ -486,7 +494,8 @@ export default function TournamentDetailPage() {
         body: JSON.stringify({
           name: editForm.name.trim(),
           description: editForm.description.trim() || null,
-          date: editForm.date,
+          date: editForm.dateTbd ? null : editForm.dayTbd ? editForm.month : editForm.date,
+          dayTbd: !editForm.dateTbd && editForm.dayTbd,
           startTime: editForm.startTime || null,
           course: editForm.course.trim(),
           courseId: editForm.courseId,
@@ -518,12 +527,17 @@ export default function TournamentDetailPage() {
             }),
         }),
       });
+      const data = await res.json();
       if (!res.ok) {
-        const data = await res.json();
         setError(data.error ?? "Failed to save");
         return;
       }
       setIsEditing(false);
+      const nextSlug = data.slug ?? tournament.slug ?? tournament.id;
+      if (nextSlug && nextSlug !== id) {
+        router.replace(`/tournaments/${nextSlug}`);
+        return;
+      }
       loadTournament();
     } catch {
       setError("Failed to save");
@@ -783,15 +797,8 @@ export default function TournamentDetailPage() {
     return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
   };
 
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr + "T12:00:00");
-    return d.toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const formatDate = (dateStr: string, dayTbd?: boolean) =>
+    formatTournamentDateLabel(dateStr, { dayTbd, weekday: "long", month: "long" });
 
   if (status === "loading" || isLoading) {
     return (
@@ -826,10 +833,16 @@ export default function TournamentDetailPage() {
     tournament.isUpcoming ??
     (tournament.scoringCompleted
       ? false
-      : new Date(tournament.date + "T23:59:59") >= now);
-  const tournamentDateStr = tournament.date.split("T")[0];
+      : !tournament.date ||
+        (tournament.dayTbd
+          ? tournament.date.slice(0, 7) >=
+            `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+          : new Date(tournament.date + "T23:59:59") >= now));
+  const tournamentDateStr = tournament.date ? tournament.date.split("T")[0] : "";
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const canRecordWinners = tournamentDateStr <= todayStr; // true on tournament day or after
+  const canRecordWinners = tournament.dayTbd
+    ? Boolean(tournamentDateStr) && tournamentDateStr.slice(0, 7) <= todayStr.slice(0, 7)
+    : Boolean(tournamentDateStr) && tournamentDateStr <= todayStr; // true on tournament day or after
   const isFull = tournament.registeredCount >= tournament.availableSpots;
   const hasBuyIn =
     (tournament.greenFee ?? 0) +
@@ -860,7 +873,7 @@ export default function TournamentDetailPage() {
                 </span>
               ) : null}
               <p className="mt-2 font-semibold text-stone-900">
-                {formatDate(tournament.date)}
+                {formatDate(tournament.date, tournament.dayTbd)}
                 {formatStartTime(tournament.startTime) && (
                   <> · {formatStartTime(tournament.startTime)}</>
                 )}
@@ -953,13 +966,58 @@ export default function TournamentDetailPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-medium text-stone-700">Date</label>
-                  <input
-                    type="date"
-                    value={editForm.date}
-                    onChange={(e) => setEditForm((p) => ({ ...p, date: e.target.value }))}
-                    required
-                    className="mt-1 w-full rounded-lg border border-stone-300 px-4 py-2.5 text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
+                  {editForm.dayTbd && !editForm.dateTbd ? (
+                    <input
+                      type="month"
+                      value={editForm.month}
+                      onChange={(e) => setEditForm((p) => ({ ...p, month: e.target.value }))}
+                      required
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-4 py-2.5 text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  ) : (
+                    <input
+                      type="date"
+                      value={editForm.date}
+                      disabled={editForm.dateTbd}
+                      onChange={(e) => setEditForm((p) => ({ ...p, date: e.target.value }))}
+                      required={!editForm.dateTbd}
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-4 py-2.5 text-stone-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-stone-100 disabled:text-stone-400"
+                    />
+                  )}
+                  <label className="mt-2 flex items-center gap-2 text-sm text-stone-700">
+                    <input
+                      type="checkbox"
+                      checked={editForm.dateTbd}
+                      onChange={(e) =>
+                        setEditForm((p) => ({
+                          ...p,
+                          dateTbd: e.target.checked,
+                          dayTbd: e.target.checked ? false : p.dayTbd,
+                          date: e.target.checked ? "" : p.date,
+                          month: e.target.checked ? "" : p.month,
+                        }))
+                      }
+                      className="rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    Date TBD
+                  </label>
+                  <label className="mt-2 flex items-center gap-2 text-sm text-stone-700">
+                    <input
+                      type="checkbox"
+                      checked={editForm.dayTbd}
+                      disabled={editForm.dateTbd}
+                      onChange={(e) =>
+                        setEditForm((p) => ({
+                          ...p,
+                          dayTbd: e.target.checked,
+                          month: e.target.checked ? p.month || p.date.slice(0, 7) : p.month,
+                          date: e.target.checked ? p.date : p.date || (p.month ? `${p.month}-01` : ""),
+                        }))
+                      }
+                      className="rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    Day TBD
+                  </label>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-stone-700">Start Time</label>
